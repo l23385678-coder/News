@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Forex Terminal - Real Data</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100;200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root {
+            --bg-primary: #0a0e17;
+            --glass-bg: rgba(20, 27, 40, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.07);
+            --text-primary: #e6edf3;
+            --text-secondary: #8b949e;
+            --bull: #0ecb81;
+            --bear: #f6465d;
+            --neutral: #f0b90b;
+        }
+
+        * { font-family: 'Vazirmatn', sans-serif; -webkit-font-smoothing: antialiased; }
+        body {
+            background-color: var(--bg-primary);
+            background-image: radial-gradient(circle at 10% 20%, rgba(30, 144, 255, 0.05) 0%, transparent 40%), radial-gradient(circle at 90% 80%, rgba(246, 70, 93, 0.05) 0%, transparent 40%);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        .glass-card { background: var(--glass-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid var(--glass-border); border-radius: 16px; transition: all 0.3s ease; }
+        
+        .pulse-dot { width: 8px; height: 8px; border-radius: 50%; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(14, 203, 129, 0.7); } 70% { box-shadow: 0 0 0 6px rgba(14, 203, 129, 0); } 100% { box-shadow: 0 0 0 0 rgba(14, 203, 129, 0); } }
+
+        .filter-btn { transition: all 0.2s ease; border: 1px solid transparent; }
+        .filter-btn.active { background: rgba(30, 144, 255, 0.1); border-color: rgba(30, 144, 255, 0.5); color: #60a5fa; }
+
+        .news-row { transition: background-color 0.3s; border-bottom: 1px solid rgba(255,255,255,0.03); }
+        .news-row:hover { background-color: rgba(255,255,255,0.02); }
+        
+        .flash-update { animation: flashBg 2s ease-out; }
+        @keyframes flashBg { 0% { background-color: rgba(30, 144, 255, 0.2); } 100% { background-color: transparent; } }
+
+        .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+
+        .impact-bar { height: 4px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,0.05); }
+        .impact-fill { height: 100%; border-radius: 999px; transition: width 1s cubic-bezier(0.22, 1, 0.36, 1); }
+
+        .ai-card { animation: slideInUp 0.5s ease-out forwards; opacity: 0; transform: translateY(20px); }
+        @keyframes slideInUp { to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-[1600px] mx-auto">
+        
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+            <div>
+                <h1 class="text-2xl md:text-3xl font-bold flex items-center gap-3">
+                    <i class="fas fa-database text-green-400"></i>
+                    ترمینال زنده اخبار فارکس (Real Data)
+                </h1>
+                <p class="text-sm text-gray-400 mt-1 flex items-center gap-2 flex-wrap">
+                    <span class="pulse-dot bg-green-500"></span>
+                    منبع داده: Forex Factory API
+                    <span class="mx-2 text-gray-600">|</span>
+                    <i class="far fa-clock ml-1"></i>
+                    <span id="live-clock" class="font-mono text-gray-300">--:--:--</span>
+                    <span class="text-gray-600">(Local Time)</span>
+                </p>
+            </div>
+            <div class="flex items-center gap-3">
+                <span id="api-status" class="text-xs text-yellow-400 flex items-center gap-2">
+                    <i class="fas fa-satellite-dish"></i> در حال اتصال...
+                </span>
+            </div>
+        </header>
+
+        <!-- Filters -->
+        <div class="glass-card p-4 mb-6 flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs text-gray-500 ml-2">تاثیر:</span>
+                <button class="filter-btn active text-xs px-3 py-1.5 rounded-lg bg-gray-800 text-gray-300" data-impact="all">همه</button>
+                <button class="filter-btn text-xs px-3 py-1.5 rounded-lg bg-gray-800 text-gray-300" data-impact="3"><i class="fas fa-bolt text-red-400 ml-1"></i> بحرانی</button>
+                <button class="filter-btn text-xs px-3 py-1.5 rounded-lg bg-gray-800 text-gray-300" data-impact="2"><i class="fas fa-wave-square text-yellow-400 ml-1"></i> متوسط</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs text-gray-500 ml-2">ارز:</span>
+                <button class="filter-btn active text-xs px-3 py-1.5 rounded-lg bg-gray-800 text-gray-300" data-symbol="all">همه</button>
+                <button class="filter-btn text-xs px-3 py-1.5 rounded-lg bg-gray-800 text-gray-300" data-symbol="USD">USD</button>
+                <button class="filter-btn text-xs px-3 py-1.5 rounded-lg bg-gray-800 text-gray-300" data-symbol="EUR">EUR</button>
+                <button class="filter-btn text-xs px-3 py-1.5 rounded-lg bg-gray-800 text-gray-300" data-symbol="GBP">GBP</button>
+                <button class="filter-btn text-xs px-3 py-1.5 rounded-lg bg-gray-800 text-gray-300" data-symbol="JPY">JPY</button>
+                <button class="filter-btn text-xs px-3 py-1.5 rounded-lg bg-gray-800 text-gray-300" data-symbol="XAU">XAU</button>
+            </div>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Section 1: Real Economic Calendar -->
+            <div class="lg:col-span-2 glass-card p-6">
+                <h2 class="font-bold text-lg flex items-center gap-2 mb-4 border-b border-white/5 pb-4">
+                    <i class="fas fa-calendar-days text-blue-400"></i> تقویم اقتصادی واقعی (هفته جاری)
+                </h2>
+                <div class="overflow-x-auto custom-scroll">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="text-gray-500 text-xs uppercase tracking-wider">
+                                <th class="text-right py-3 px-2 font-medium">زمان</th>
+                                <th class="text-right py-3 px-2 font-medium">ارز</th>
+                                <th class="text-right py-3 px-2 font-medium">تاثیر</th>
+                                <th class="text-right py-3 px-2 font-medium">رویداد</th>
+                                <th class="text-center py-3 px-2 font-medium">واقعی</th>
+                                <th class="text-center py-3 px-2 font-medium">پیش‌بینی</th>
+                                <th class="text-center py-3 px-2 font-medium">قبلی</th>
+                            </tr>
+                        </thead>
+                        <tbody id="calendar-body">
+                            <tr><td colspan="7" class="text-center py-10 text-gray-500">در حال دریافت داده‌های واقعی از سرور...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Section 2: AI Analysis Feed -->
+            <div class="lg:col-span-1 flex flex-col gap-5">
+                <h2 class="font-bold text-lg flex items-center gap-2">
+                    <i class="fas fa-robot text-purple-400"></i> تحلیل لحظه‌ای هوش مصنوعی
+                </h2>
+                <div id="ai-feed" class="flex flex-col gap-4 custom-scroll overflow-y-auto" style="max-height: 650px;">
+                    <div class="text-center text-gray-500 text-sm py-10">
+                        <i class="fas fa-hourglass-start mb-2 block text-xl"></i>
+                        در انتظار انتشار خبرهای بحرانی برای تحلیل...
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- Utilities ---
+        const $ = (id) => document.getElementById(id);
+        
+        // Live Local Clock
+        function updateClock() {
+            const now = new Date();
+            $('live-clock').innerText = now.toLocaleTimeString('en-GB');
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // --- State Management ---
+        let realEventsData = [];
+        let processedEventIds = new Set(); // To trigger AI only once per event
+        let aiFeedItems = [];
+        let activeImpactFilter = 'all';
+        let activeSymbolFilter = 'all';
+
+        // --- Fetch Real Data from Forex Factory ---
+        // This endpoint is CORS-enabled and provides real-time weekly calendar data
+        const API_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
+
+        async function fetchRealCalendar() {
+            try {
+                $('api-status').innerHTML = '<i class="fas fa-satellite-dish text-green-400"></i> متصل؛ در حال همگام‌سازی...';
+                const response = await fetch(API_URL);
+                if (!response.ok) throw new Error('Network response was not ok');
+                const data = await response.json();
+                
+                // Process and sort data by date
+                realEventsData = data.map(ev => ({
+                    ...ev,
+                    dateObj: new Date(ev.date + 'Z') // Parse as UTC
+                })).sort((a, b) => a.dateObj - b.dateObj);
+
+                $('api-status').innerHTML = '<i class="fas fa-check-circle text-green-400"></i> متصل و زنده';
+                checkLiveEvents(); // Check for newly released data immediately
+                renderCalendar();
+            } catch (error) {
+                $('api-status').innerHTML = '<i class="fas fa-exclamation-triangle text-red-400"></i> خطا در اتصال به منبع';
+                console.error("Error fetching data:", error);
+            }
+        }
+
+        // --- Live Data Processor ---
+        // Checks if any event has an 'actual' value that we haven't processed yet
+        function checkLiveEvents() {
+            const now = new Date();
+            
+            realEventsData.forEach(event => {
+                // If the event time has passed and it has an actual value, and we haven't processed it
+                if (event.dateObj <= now && event.actual && event.actual.trim() !== "" && !processedEventIds.has(event.date)) {
+                    processedEventIds.add(event.date);
+                    generateAIAnalysis(event);
+                }
+            });
+        }
+
+        // --- AI Analysis Engine (Algorithmic Real-Time Analysis) ---
+        function generateAIAnalysis(event) {
+            // Parse numeric values from strings (e.g., "0.3%", "215K", "2.5B")
+            const parseVal = (str) => {
+                if (!str || str === '') return null;
+                let num = parseFloat(str.replace('%', '').replace('K', '000').replace('M', '000000').replace('B', '000000000'));
+                return isNaN(num) ? null : num;
+            };
+
+            const actual = parseVal(event.actual);
+            const forecast = parseVal(event.forecast);
+            const previous = parseVal(event.previous);
+
+            let sentiment = "neutral";
+            let analysisText = "";
+            let impacts = [];
+
+            // If we can't parse numbers (e.g., speeches), handle differently
+            if (actual === null || forecast === null) {
+                sentiment = "neutral";
+                analysisText = `رویداد مهم ${event.title} برای ${event.country} منتشر شد. از آنجایی که این رویداد داده عددی ندارد (مانند سخنرانی)، بازار به لحن وStatements مسئولان واکنش نشان خواهد داد. مراقب نوسانات ناگهانی باشید.`;
+                impacts = [
+                    { asset: `${event.country}Index`, prob: 75, dir: "up" },
+                    { asset: "Volatility", prob: 90, dir: "up" }
+                ];
+            } else {
+                const deviation = actual - forecast; // Positive means better than expected
+                
+                if (Math.abs(deviation) < 0.001 * Math.abs(forecast)) { // Roughly equal
+                    sentiment = "neutral";
+                    analysisText = `داده‌های ${event.title} (${event.country}) دقیقاً مطابق با پیش‌بینی بازار (${event.actual}) منتشر شد. از آنجایی که خبر شگفتی (Surprise) نداشت، احتمالاً بازار واکنش شدیدی نشان نخواهد داد و قیمت‌ها به روند قبلی خود ادامه می‌دهند.`;
+                    impacts = [
+                        { asset: `${event.country}USD`, prob: 50, dir: "neutral" },
+                        { asset: "XAUUSD", prob: 50, dir: "neutral" }
+                    ];
+                } else if (deviation > 0) {
+                    sentiment = "bullish";
+                    analysisText = `داده‌های ${event.title} برای ${event.country} به طور قابل توجهی بهتر از پیش‌بینی بود (${event.actual} در مقابل پیش‌بینی ${event.forecast}). این نشان‌دهنده قدرت اقتصادی است و باعث تقویت ${event.country} خواهد شد. در صورت قوی بودن دلار، فشار نزولی شدید بر طلا (XAUUSD) و جفت‌ارزهای مقابل وارد می‌شود.`;
+                    impacts = [
+                        { asset: `${event.country}USD`, prob: 85, dir: "up" },
+                        { asset: "XAUUSD", prob: 80, dir: "down" },
+                        { asset: "EURUSD", prob: 70, dir: "down" }
+                    ];
+                } else {
+                    sentiment = "bearish";
+                    analysisText = `داده‌های ${event.title} برای ${event.country} ضعیف‌تر از انتظارات بازار بود (${event.actual} در مقابل پیش‌بینی ${event.forecast}). این ضعف اقتصادی می‌تواند منجر به کاهش ارزش ${event.country} شود. سرمایه‌گذاران ممکن است به سمت دارایی‌های امن مانند طلا (XAUUSD) پناه ببرند که باعث رشد آن خواهد شد.`;
+                    impacts = [
+                        { asset: `${event.country}USD`, prob: 80, dir: "down" },
+                        { asset: "XAUUSD", prob: 85, dir: "up" },
+                        { asset: "Market Risk", prob: 70, dir: "up" }
+                    ];
+                }
+            }
+
+            aiFeedItems.unshift({
+                id: Date.now(),
+                time: new Date(),
+                currency: event.country,
+                title: event.title,
+                actual: event.actual,
+                forecast: event.forecast,
+                sentiment: sentiment,
+                analysis: analysisText,
+                impacts: impacts
+            });
+
+            if (aiFeedItems.length > 15) aiFeedItems.pop();
+            renderAIFeed();
+        }
+
+        // --- Render Functions ---
+        function renderCalendar() {
+            const tbody = $('calendar-body');
+            tbody.innerHTML = '';
+            const now = new Date();
+
+            // Filter logic
+            let filtered = realEventsData.filter(ev => {
+                // Show events from 6 hours ago to end of week
+                const timeDiff = (ev.dateObj - now) / (1000 * 60 * 60);
+                if (timeDiff < -6 || timeDiff > 24 * 7) return false; // Keep window reasonable
+
+                const impactMatch = activeImpactFilter === 'all' || ev.impact === activeImpactFilter;
+                const symbolMatch = activeSymbolFilter === 'all' || ev.country === activeSymbolFilter;
+                return impactMatch && symbolMatch;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-10 text-gray-500">خبری با این فیلترها یافت نشد.</td></tr>`;
+                return;
+            }
+
+            filtered.forEach(ev => {
+                const tr = document.createElement('tr');
+                tr.className = 'news-row';
+                if (processedEventIds.has(ev.date)) tr.classList.add('flash-update');
+
+                // Impact Stars
+                let impactHtml = '';
+                if (ev.impact === '3') impactHtml = '<span class="text-red-400">★★★</span>';
+                else if (ev.impact === '2') impactHtml = '<span class="text-yellow-400">★★</span>';
+                else if (ev.impact === '1') impactHtml = '<span class="text-gray-500">★</span>';
+
+                // Time format (Local time)
+                const timeStr = ev.dateObj.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+                const dateStr = ev.dateObj.toLocaleDateString('en-GB', { month: 'short', day: '2-digit' });
+
+                // Actual coloring
+                let actualColor = 'text-gray-600';
+                if (ev.actual && ev.actual.trim() !== '') {
+                    actualColor = 'text-white font-bold';
+                    const f = parseFloat(ev.forecast);
+                    const a = parseFloat(ev.actual);
+                    if (!isNaN(f) && !isNaN(a)) {
+                        if (a > f) actualColor = 'text-green-400 font-bold';
+                        else if (a < f) actualColor = 'text-red-400 font-bold';
+                    }
+                }
+
+                tr.innerHTML = `
+                    <td class="py-3 px-2 font-mono text-xs text-gray-400 whitespace-nowrap">
+                        <div>${timeStr}</div>
+                        <div class="text-[10px] text-gray-600">${dateStr}</div>
+                    </td>
+                    <td class="py-3 px-2 font-bold text-blue-400">${ev.country}</td>
+                    <td class="py-3 px-2 text-center">${impactHtml}</td>
+                    <td class="py-3 px-2 text-gray-300 text-xs">${ev.title}</td>
+                    <td class="py-3 px-2 text-center ${actualColor} font-mono">${ev.actual || '---'}</td>
+                    <td class="py-3 px-2 text-center text-gray-500 font-mono">${ev.forecast || '---'}</td>
+                    <td class="py-3 px-2 text-center text-gray-600 font-mono">${ev.previous || '---'}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderAIFeed() {
+            const container = $('ai-feed');
+            if (aiFeedItems.length === 0) {
+                container.innerHTML = `<div class="text-center text-gray-500 text-sm py-10"><i class="fas fa-hourglass-start mb-2 block text-xl"></i>در انتظار انتشار خبر...</div>`;
+                return;
+            }
+
+            container.innerHTML = '';
+            aiFeedItems.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'glass-card p-4 ai-card border border-white/5';
+                
+                const sentimentColor = item.sentiment === 'bullish' ? 'text-green-400' : item.sentiment === 'bearish' ? 'text-red-400' : 'text-gray-400';
+                const sentimentIcon = item.sentiment === 'bullish' ? 'fa-arrow-trend-up' : item.sentiment === 'bearish' ? 'fa-arrow-trend-down' : 'fa-minus';
+                const sentimentText = item.sentiment === 'bullish' ? 'صعودی' : item.sentiment === 'bearish' ? 'نزولی' : 'خنثی';
+                
+                const impactsHTML = item.impacts.map(imp => {
+                    const dirIcon = imp.dir === 'up' ? 'fa-arrow-up text-green-400' : imp.dir === 'down' ? 'fa-arrow-down text-red-400' : 'fa-minus text-gray-400';
+                    const barColor = imp.dir === 'up' ? 'bg-green-500' : imp.dir === 'down' ? 'bg-red-500' : 'bg-gray-500';
+                    return `
+                        <div class="flex-1 min-w-[80px] bg-black/20 p-2 rounded-lg">
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="text-[10px] text-gray-400">${imp.asset}</span>
+                                <span class="text-[10px] flex items-center gap-1">
+                                    <i class="fas ${dirIcon} text-[8px]"></i>
+                                    <span class="text-white font-bold">${imp.prob}%</span>
+                                </span>
+                            </div>
+                            <div class="impact-bar"><div class="impact-fill ${barColor}" style="width: ${imp.prob}%"></div></div>
+                        </div>
+                    `;
+                }).join('');
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <span class="text-[10px] bg-white/5 px-2 py-1 rounded font-bold text-blue-400">${item.currency}</span>
+                        <span class="${sentimentColor} text-xs font-bold flex items-center gap-1">
+                            <i class="fas ${sentimentIcon}"></i> ${sentimentText}
+                        </span>
+                    </div>
+                    <h3 class="font-bold text-sm text-white mb-1">${item.title}</h3>
+                    <div class="flex gap-2 text-[10px] text-gray-500 mb-3 font-mono">
+                        <span>واقعی: <b class="text-white">${item.actual}</b></span>
+                        <span>پیش‌بینی: ${item.forecast}</span>
+                    </div>
+                    <div class="bg-blue-500/5 border border-blue-500/10 rounded-lg p-3 mb-3">
+                        <div class="flex items-center gap-2 text-blue-400 text-[10px] font-bold mb-1.5 uppercase tracking-wider">
+                            <i class="fas fa-robot"></i> تحلیل هوش مصنوعی الگوریتمی
+                        </div>
+                        <p class="text-xs text-gray-300 leading-relaxed">${item.analysis}</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        ${impactsHTML}
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // --- Filter Event Listeners ---
+        document.querySelectorAll('[data-impact]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-impact]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeImpactFilter = btn.dataset.impact;
+                renderCalendar();
+            });
+        });
+
+        document.querySelectorAll('[data-symbol]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-symbol]').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeSymbolFilter = btn.dataset.symbol;
+                renderCalendar();
+            });
+        });
+
+        // --- Initialization & Live Polling ---
+        fetchRealCalendar(); // Fetch immediately
+        
+        // Poll API every 15 seconds for new Actual data (Forex Factory updates actuals frequently)
+        setInterval(fetchRealCalendar, 15000); 
+        
+        // Check local state every 2 seconds to instantly trigger UI updates/AI if time has passed
+        setInterval(() => {
+            if (realEventsData.length > 0) {
+                checkLiveEvents();
+                renderCalendar(); // Re-render to update row styles if needed
+            }
+        }, 2000);
+
+    </script>
+</body>
+</html>
